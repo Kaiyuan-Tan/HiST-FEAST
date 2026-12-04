@@ -16,7 +16,7 @@ from tqdm.auto import tqdm
 
 from dataloader.HESTDataset import make_dataloader
 from utils.checkpoints import save_epoch
-from utils.data import check_dataset, prepare_datasets, select_gene_names
+from utils.data import GENE_SELECTION_PROTOCOLS, check_dataset, prepare_datasets, select_gene_names
 from utils.load_model import resolve_device
 from utils.paths import ROOT, project_path
 from utils.training import check_gradients, checked_mse_loss, validate_labels
@@ -86,6 +86,8 @@ def parse_args(argv=None):
     parser.add_argument("--val-root", help="Validation directory containing patches/ and st/; optional")
     parser.add_argument("--output-dir", default="outputs/train")
     parser.add_argument("--genes", type=int, default=10)
+    parser.add_argument("--gene-method", choices=tuple(GENE_SELECTION_PROTOCOLS), default="hmhvg",
+                        help="Select targets with Stem HMHVGs (default) or HiST HVGs.")
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--radius", type=float, default=550)
@@ -107,7 +109,8 @@ def main(argv=None):
     args = parse_args(argv)
     root = project_path(args.root)
     val_root = project_path(args.val_root) if args.val_root else None
-    dataset, val_dataset = prepare_datasets(root, args.genes, args.radius, val_root)
+    dataset, val_dataset = prepare_datasets(root, args.genes, args.radius, val_root,
+                                           gene_method=args.gene_method)
     gene_names = dataset.gene_names
     print(f"Selected {len(gene_names)} genes: {gene_names}", flush=True)
     if args.check_data:
@@ -133,7 +136,8 @@ def main(argv=None):
                 "slides": [path.stem for path in dataset.path],
                 "val_slides": [path.stem for path in val_dataset.path] if val_dataset is not None else [],
                 "gene_names": gene_names, "label_transform": "raw", "adjacency": "unnormalized",
-                "epoch_loss": "mean of per-slide MSE", "gene_selection": "training slides only",
+                "epoch_loss": "mean of per-slide MSE", "gene_selection": f"{args.gene_method.upper()}; training slides only",
+                "gene_selection_protocol": GENE_SELECTION_PROTOCOLS[args.gene_method],
                 "best_checkpoint_metric": "val_mse" if val_loader is not None else None}
     (output_dir / "settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
     print(f"device={device}, train_slides={len(dataset)}, "

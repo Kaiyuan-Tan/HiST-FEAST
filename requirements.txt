@@ -2,6 +2,8 @@ torch
 torchvision
 timm
 anndata
+scanpy
+pandas
 matplotlib
 h5py
 numpy

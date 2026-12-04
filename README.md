@@ -376,5 +376,35 @@ E:\workplace\HiST-FEAST\outputs\train
 - UNI 冻结，训练 GCN 和 ResNet；邻接矩阵保留未归一化形式及自连接。
 - 标签使用原始存储计数，损失为 MSE；当前没有 log1p 或总量归一化。
 - `--root` 中的配对切片参与训练；可用 `--val-root` 指定单独的验证集。划分目录使用 `scripts/split_dataset.py`，训练入口不重新划分数据、不自动读取 test。
-- 目标基因取所有切片的共有真实靶基因，排除 BLANK 和阴性对照，按第一张切片的顺序选前 G 个；当前没有 HVG 排名。
+- 用 `--gene-method hvg` 选择 HiST 的 HVG 排名，用 `--gene-method hmhvg` 选择 Stem 风格的 HMHVG（默认）。两种模式都用 `--genes G` 指定最终输出数量，并需要 Scanpy。
+
+### HVG 基因筛选
+
+`--gene-method hvg` 使用 [HiST 作者的合并排名方法](https://github.com/wwyi1828/PatchPreprocess/blob/main/core/gene_utils.py#L286-L301)。先对齐训练切片的共有基因并排除阴性对照，按 barcode 选出有图像 patch 的表达行，合并各张切片的 spot，去掉共有基因总计数为零的行。对每个 spot 归一化到 10,000，取 `log1p`，用 Scanpy 的 Seurat 方法计算一次 HVG。最终按 `dispersions_norm` 降序返回前 G 个基因。项目沿用原始基因名，验证和测试复用训练集的名单及顺序。
+
+例如，下面的命令在小鼠脑训练集上选择 200 个 HVG。如需 2,000 个目标基因，把 `--genes` 改为 2000。
+
+```powershell
+python train_patch.py --root hest_data_splits/mouse/train --val-root hest_data_splits/mouse/val --gene-method hvg --genes 200 --output-dir outputs/train_patch_mouse_hvg
+```
+
+### HMHVG 基因筛选
+
+`utils/data.py::select_gene_names()` 只读取 `--root` 下的训练切片，不读取 `--val-root` 或 test：
+
+1. 取训练切片共有的基因并按名称排序，排除 `BLANK_`、`NegControlCodeword_`、`NegControlProbe_`。
+2. 每张切片在独立副本上过滤全零 spot/基因，执行 `normalize_total(target_sum=None)`（Scanpy 默认的正总量中位数）、`log1p`，再用 `flavor="seurat"` 选择 2,000 个 HVG，取所有训练切片 HVG 的并集。
+3. 启用 Stem 示例中可选的名称前缀过滤：`MT`、`mt`、`RPS`、`RPL`；前缀及大小写与示例保持一致。
+4. 在并集候选内，用训练切片的原始计数计算全部 spot 的均值和标准差（`ddof=1`），分别降序排名；这里使用每张切片 `.h5ad` 中的全部表达行，与 Stem 示例一致，并非只用有图像 patch 的行。
+5. 自动寻找两份排名共同的最小 top-k 截点，使交集至少包含 G 个基因。若边界同时加入两个基因导致多于 G 个，按两项排名之和、再按基因名称确定取舍，最终名单按名称排序。候选不足时报错，不用未筛选基因补齐。
+
+参考：[Stem 官方 PRAD 预处理示例](https://github.com/SichenZhu/Stem/blob/main/dataset_preprocess.ipynb)。其手动设置 `num_genes=241`，使交集恰有 200 个基因；这里按请求数量自动寻找截点，不将 241 当作通用参数。GenAR 论文描述同类高表达/高变异交集筛选，但未提供足以保证相同名单的全部实现参数。
+
+与参考 notebook 的一项明确区别是：它的 PRAD 示例未在筛选前排除测试切片，本项目继续仅从训练集筛选。因此相同算法不保证得到论文的同一份 200 基因名单。验证和测试始终复用训练名单及顺序，名单和筛选协议写入 `settings.json` 与 checkpoint。
+
+筛选中的归一化只用于识别 HVG，不修改原始文件或训练标签；训练仍使用原始计数 MSE。已有 checkpoint 保留其原有基因名单，评估不会重新筛选。更换基因筛选后应使用新的输出目录重新训练，例如：
+
+```powershell
+python train_patch.py --root hest_data_splits/mouse/train --val-root hest_data_splits/mouse/val --genes 200 --output-dir outputs/train_patch_mouse_hmhvg
+```
 
