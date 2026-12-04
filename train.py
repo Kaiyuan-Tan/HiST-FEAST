@@ -16,7 +16,8 @@ from tqdm.auto import tqdm
 
 from dataloader.HESTDataset import make_dataloader
 from utils.checkpoints import save_epoch
-from utils.data import GENE_SELECTION_PROTOCOLS, check_dataset, prepare_datasets, select_gene_names
+from utils.data import check_dataset, prepare_datasets, select_gene_names
+from utils.gene_selection_config import GENE_SELECTION_PROTOCOLS
 from utils.load_model import resolve_device
 from utils.paths import ROOT, project_path
 from utils.training import check_gradients, checked_mse_loss, validate_labels

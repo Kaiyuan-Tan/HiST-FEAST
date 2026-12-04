@@ -7,33 +7,9 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-CONTROL_PREFIXES = ("BLANK_", "NegControlCodeword_", "NegControlProbe_")
-HMHVG_EXCLUDED_PREFIXES = ("MT", "mt", "RPS", "RPL")
-GENE_SELECTION_PROTOCOL = {
-    "method": "HMHVG: per-slide HVG union, pooled raw mean/std rank intersection",
-    "scope": "training slides only; all expression rows in each selected slide",
-    "hvg_n_top_genes": 2000,
-    "hvg_flavor": "seurat",
-    "hvg_normalize_target_sum": None,  # Scanpy default: median positive spot total.
-    "hvg_transform": "normalize_total then log1p (selection copy only)",
-    "excluded_prefixes": list(CONTROL_PREFIXES + HMHVG_EXCLUDED_PREFIXES),
-    "cutoff": "smallest shared mean/std rank cutoff with at least the requested count",
-    "boundary_tie_break": "rank sum, then gene name; final gene order alphabetical",
-    "reference": "https://github.com/SichenZhu/Stem/blob/main/dataset_preprocess.ipynb",
-}
-GENE_SELECTION_PROTOCOLS = {
-    "hmhvg": GENE_SELECTION_PROTOCOL,
-    "hvg": {
-        "method": "HiST HVG: pooled Seurat normalized dispersion",
-        "scope": "training slides only; patch-matched spots with positive total counts",
-        "hvg_flavor": "seurat",
-        "hvg_normalize_target_sum": 10000,
-        "hvg_transform": "normalize_total then log1p (selection copy only)",
-        "excluded_prefixes": list(CONTROL_PREFIXES),
-        "cutoff": "first requested count in descending dispersions_norm order",
-        "reference": "https://github.com/wwyi1828/PatchPreprocess/blob/main/core/gene_utils.py",
-    },
-}
+from utils.gene_selection_config import (
+    CONTROL_PREFIXES, GENE_SELECTION_PROTOCOL, GENE_SELECTION_PROTOCOLS, HMHVG_EXCLUDED_PREFIXES,
+)
 
 
 def _hmhvg_rank_intersection(mean_order, std_order, count):
@@ -94,9 +70,10 @@ def _select_hist_hvg(root, patch_paths, common_genes, count, sc):
     matrices.clear()
     if pooled.n_obs < 2:
         raise ValueError("HVG selection requires at least two matched spots with positive counts.")
-    sc.pp.normalize_total(pooled, target_sum=10000)
+    protocol = GENE_SELECTION_PROTOCOLS["hvg"]
+    sc.pp.normalize_total(pooled, target_sum=protocol["hvg_normalize_target_sum"])
     sc.pp.log1p(pooled)
-    sc.pp.highly_variable_genes(pooled, n_top_genes=count, flavor="seurat")
+    sc.pp.highly_variable_genes(pooled, n_top_genes=count, flavor=protocol["hvg_flavor"])
     scores = pooled.var["dispersions_norm"].to_numpy(dtype=np.float64)
     # HiST reverses a stable ascending sort and places missing scores last.
     order = np.argsort(np.nan_to_num(scores, nan=-np.inf), kind="mergesort")[::-1]
@@ -162,10 +139,11 @@ def select_gene_names(root, count, method="hmhvg"):
         if data.n_obs < 2 or data.n_vars < 2:
             raise ValueError(f"{path.stem}: insufficient nonzero spots/genes to calculate HVGs.")
         data.X = data.X.astype(np.float64)
-        sc.pp.normalize_total(data, target_sum=None)
+        sc.pp.normalize_total(data, target_sum=GENE_SELECTION_PROTOCOL["hvg_normalize_target_sum"])
         sc.pp.log1p(data)
         sc.pp.highly_variable_genes(
-            data, n_top_genes=GENE_SELECTION_PROTOCOL["hvg_n_top_genes"], flavor="seurat",
+            data, n_top_genes=GENE_SELECTION_PROTOCOL["hvg_n_top_genes"],
+            flavor=GENE_SELECTION_PROTOCOL["hvg_flavor"],
         )
         union_hvg.update(data.var_names[data.var["highly_variable"]])
         print(f"HMHVG {path.stem}: HVG union={len(union_hvg)}", flush=True)

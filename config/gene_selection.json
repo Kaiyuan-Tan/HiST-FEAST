@@ -1,0 +1,26 @@
+{
+  "CONTROL_PREFIXES": ["BLANK_", "NegControlCodeword_", "NegControlProbe_"],
+  "HMHVG_EXCLUDED_PREFIXES": ["MT", "mt", "RPS", "RPL"],
+  "GENE_SELECTION_PROTOCOLS": {
+    "hmhvg": {
+      "method": "HMHVG: per-slide HVG union, pooled raw mean/std rank intersection",
+      "scope": "training slides only; all expression rows in each selected slide",
+      "hvg_n_top_genes": 2000,
+      "hvg_flavor": "seurat",
+      "hvg_normalize_target_sum": null,
+      "hvg_transform": "normalize_total then log1p (selection copy only)",
+      "cutoff": "smallest shared mean/std rank cutoff with at least the requested count",
+      "boundary_tie_break": "rank sum, then gene name; final gene order alphabetical",
+      "reference": "https://github.com/SichenZhu/Stem/blob/main/dataset_preprocess.ipynb"
+    },
+    "hvg": {
+      "method": "HiST HVG: pooled Seurat normalized dispersion",
+      "scope": "training slides only; patch-matched spots with positive total counts",
+      "hvg_flavor": "seurat",
+      "hvg_normalize_target_sum": 10000,
+      "hvg_transform": "normalize_total then log1p (selection copy only)",
+      "cutoff": "first requested count in descending dispersions_norm order",
+      "reference": "https://github.com/wwyi1828/PatchPreprocess/blob/main/core/gene_utils.py"
+    }
+  }
+}

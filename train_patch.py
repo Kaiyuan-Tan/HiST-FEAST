@@ -15,7 +15,8 @@ from tqdm.auto import tqdm
 
 from dataloader.HESTDataset import make_dataloader
 from utils.checkpoints import save_epoch
-from utils.data import GENE_SELECTION_PROTOCOLS, prepare_datasets
+from utils.data import prepare_datasets
+from utils.gene_selection_config import GENE_SELECTION_PROTOCOLS
 from utils.features import extract_uni_features
 from utils.load_model import resolve_device
 from utils.paths import ROOT, project_path
