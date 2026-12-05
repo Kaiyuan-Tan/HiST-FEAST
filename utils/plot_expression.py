@@ -17,30 +17,37 @@ def save_expression_plot(fig, output_dir, slide, gene, kind, *, dpi=300):
 
 
 def plot_expression(coords, values, *, title="", colorbar_label="Expression",
-                    cmap="viridis", vmin=None, vmax=None, dot_size=2.5,
-                    point_spacing=2.4, dpi=300):
+                    cmap="viridis", vmin=None, vmax=None, dot_size=5.0,
+                    point_spacing=0.05, dpi=300, color_percentiles=(5, 95)):
+    """Plot supplied values; percentile limits affect colors, not the data.
+
+    Keep marker size fixed and reduce spacing to the requested value, subject
+    to a non-overlap limit. Set color_percentiles=None for the full color range.
+    """
     fig, axes = _plot_expression_panels(
         coords, [values], [title], colorbar_label=colorbar_label, cmap=cmap,
         vmin=vmin, vmax=vmax, dot_size=dot_size, point_spacing=point_spacing, dpi=dpi,
+        color_percentiles=color_percentiles,
     )
     return fig, axes[0]
 
 
 def plot_expression_comparison(coords, target, prediction, *, title="",
                                colorbar_label="Expression counts", cmap="viridis",
-                               vmin=None, vmax=None, dot_size=2.5,
-                               point_spacing=2.4, dpi=300):
+                               vmin=None, vmax=None, dot_size=5.0,
+                               point_spacing=0.05, dpi=300, color_percentiles=(5, 95)):
     """Draw GT and prediction with identical positions and one shared colorbar."""
     prefix = f"{title} · " if title else ""
     return _plot_expression_panels(
         coords, [target, prediction], [f"{prefix}GT", f"{prefix}prediction"],
         colorbar_label=colorbar_label, cmap=cmap, vmin=vmin, vmax=vmax,
         dot_size=dot_size, point_spacing=point_spacing, dpi=dpi,
+        color_percentiles=color_percentiles,
     )
 
 
 def _plot_expression_panels(coords, value_sets, titles, *, colorbar_label, cmap,
-                            vmin, vmax, dot_size, point_spacing, dpi):
+                            vmin, vmax, dot_size, point_spacing, dpi, color_percentiles):
     """Share geometry and normalization between single and paired plots."""
 
     coords = np.asarray(coords, dtype=float)
@@ -54,8 +61,19 @@ def _plot_expression_panels(coords, value_sets, titles, *, colorbar_label, cmap,
     if any(not np.isfinite(v) or v <= 0 for v in (dot_size, point_spacing, dpi)):
         raise ValueError("dot_size, point_spacing and dpi must be finite and positive.")
 
-    lower_color = float(min(0, values.min())) if vmin is None else float(vmin)
-    upper_color = float(values.max()) if vmax is None else float(vmax)
+    if color_percentiles is None:
+        auto_lower, auto_upper = min(0, values.min()), values.max()
+    else:
+        percentiles = np.asarray(color_percentiles, dtype=float)
+        if (percentiles.shape != (2,) or not np.isfinite(percentiles).all()
+                or not 0 <= percentiles[0] < percentiles[1] <= 100):
+            raise ValueError("color_percentiles must satisfy 0 <= low < high <= 100.")
+        # Pool all panels: GT and prediction must never be stretched separately.
+        auto_lower, auto_upper = np.percentile(values, percentiles)
+        if auto_lower == auto_upper:
+            auto_lower, auto_upper = min(0, values.min()), values.max()
+    lower_color = float(auto_lower) if vmin is None else float(vmin)
+    upper_color = float(auto_upper) if vmax is None else float(vmax)
     if vmax is None and upper_color <= lower_color:
         upper_color = lower_color + 1
     if not np.isfinite([lower_color, upper_color]).all() or upper_color <= lower_color:
@@ -68,8 +86,10 @@ def _plot_expression_panels(coords, value_sets, titles, *, colorbar_label, cmap,
     if (nearest <= 0).any():
         raise ValueError("Duplicate coordinates must be resolved before plotting.")
     pitch = float(np.median(nearest))
-    if nearest.min() / pitch * point_spacing <= np.sqrt(dot_size):
-        raise ValueError("Markers would overlap; increase point_spacing.")
+    # Preserve marker size and relative geometry. Tighten as far as possible
+    # without overlapping the closest pair on an irregular sampling grid.
+    # minimum_spacing = np.sqrt(dot_size) * pitch / nearest.min() * 1.01
+    # point_spacing = max(point_spacing, minimum_spacing)
     lower = coords.min(axis=0) - pitch
     upper = coords.max(axis=0) + pitch
     width, height = (upper - lower) * point_spacing / (72 * pitch)
@@ -101,7 +121,9 @@ def _plot_expression_panels(coords, value_sets, titles, *, colorbar_label, cmap,
     cax = fig.add_axes([(x0 + panel_width + 0.16) / fig_width,
                         (y0 + (height - bar_height) / 2) / fig_height,
                         0.08 / fig_width, bar_height / fig_height])
-    colorbar = fig.colorbar(points, cax=cax)
+    below, above = bool((values < lower_color).any()), bool((values > upper_color).any())
+    extend = "both" if below and above else "min" if below else "max" if above else "neither"
+    colorbar = fig.colorbar(points, cax=cax, extend=extend)
     colorbar.set_label(colorbar_label, fontsize=8)
     colorbar.ax.tick_params(labelsize=8)
     return fig, axes

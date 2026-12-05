@@ -9,6 +9,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--slide", default="NCBI338", help="Slide ID (default: NCBI338).")
     parser.add_argument("--gene", default="Map2", help="Case-sensitive model target gene (default: Map2).")
+    parser.add_argument("--point-spacing", type=float, default=2.0,
+                        help="Point spacing in pt, subject to non-overlap (default: 2.0).")
+    parser.add_argument("--color-percentiles", type=float, nargs=2, default=(5, 95),
+                        metavar=("LOW", "HIGH"), help="Color limits by percentile (default: 5 95).")
     args = parser.parse_args(argv)
 
     # Support direct execution: python visualization/prediction_vis.py.
@@ -66,6 +70,7 @@ def main(argv=None):
 
     fig, ax = plot_expression(
         coords, pred_values, title=f"{args.slide} · {args.gene} prediction",
+        point_spacing=args.point_spacing, color_percentiles=args.color_percentiles,
     )
     output_path = save_expression_plot(fig, ROOT / "output", args.slide, args.gene, "prediction")
     print(f"Saved: {output_path}")

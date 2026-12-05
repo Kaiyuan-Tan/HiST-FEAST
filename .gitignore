@@ -7,4 +7,6 @@
 /server_results/
 /hest_data/
 /ckpts/
+/tests/
+/tmp/
 /output/

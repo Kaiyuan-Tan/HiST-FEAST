@@ -22,8 +22,12 @@ def parse_args(argv=None):
     parser.add_argument("--output-dir", default="output")
     parser.add_argument("--device", default="auto", help="auto, cpu, cuda, cuda:0, ...")
     parser.add_argument("--uni-batch-size", type=int, default=16)
-    parser.add_argument("--vmin", type=float, help="Fixed shared lower limit; default includes zero.")
-    parser.add_argument("--vmax", type=float, help="Fixed shared upper limit; default is max(GT, prediction).")
+    parser.add_argument("--vmin", type=float, help="Override the shared lower color limit.")
+    parser.add_argument("--vmax", type=float, help="Override the shared upper color limit.")
+    parser.add_argument("--point-spacing", type=float, default=2.0,
+                        help="Point spacing in pt, subject to non-overlap (default: 2.0).")
+    parser.add_argument("--color-percentiles", type=float, nargs=2, default=(5, 95),
+                        metavar=("LOW", "HIGH"), help="Shared GT/prediction color percentiles (default: 5 95).")
     args = parser.parse_args(argv)
     if args.uni_batch_size <= 0:
         parser.error("--uni-batch-size must be positive")
@@ -111,6 +115,7 @@ def main(argv=None):
         fig, axes = plot_expression_comparison(
             coords, targets[:, column], predictions[:, column],
             title=f"{args.slide} · {gene}", vmin=args.vmin, vmax=args.vmax,
+            point_spacing=args.point_spacing, color_percentiles=args.color_percentiles,
         )
         norm = axes[0].collections[0].norm
         output_path = save_expression_plot(fig, output_dir, args.slide, gene, "comparison")

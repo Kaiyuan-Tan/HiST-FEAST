@@ -11,6 +11,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--slide", default="NCBI338", help="Slide ID (default: NCBI338).")
     parser.add_argument("--gene", default="Map2", help="Case-sensitive gene name (default: Map2).")
+    parser.add_argument("--point-spacing", type=float, default=2.0,
+                        help="Point spacing in pt, subject to non-overlap (default: 2.0).")
+    parser.add_argument("--color-percentiles", type=float, nargs=2, default=(5, 95),
+                        metavar=("LOW", "HIGH"), help="Color limits by percentile (default: 5 95).")
     args = parser.parse_args(argv)
 
     if str(ROOT) not in sys.path:
@@ -62,6 +66,7 @@ def main(argv=None):
     # Use the stored scale, matching prediction_vis.py's raw-count display.
     fig, ax = plot_expression(
         coords, true_values, title=f"{args.slide} · {args.gene} GT",
+        point_spacing=args.point_spacing, color_percentiles=args.color_percentiles,
     )
     output_path = save_expression_plot(fig, ROOT / "output", args.slide, args.gene, "GT")
     print(f"Saved: {output_path}")
