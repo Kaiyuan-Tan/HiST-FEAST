@@ -1,0 +1,73 @@
+#!/bin/bash
+#SBATCH --job-name=hist_mb_60ep_r650_sym_s4
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --gres=gpu:1
+#SBATCH --mem=32G
+#SBATCH --time=8:00:00
+#SBATCH --output=%x_%j.out
+#SBATCH --error=%x_%j.err
+
+set -euo pipefail
+
+# 进入项目根目录（默认从 ~/Kaiyuan/HiST-FEAST 提交 sbatch）
+cd "${SLURM_SUBMIT_DIR:-$HOME/Kaiyuan/HiST-FEAST}"
+
+# 直接通过 conda.sh 激活 hist-feast（不调用 module load miniconda，避免非交互 shell 下触发 conda deactivate 死循环）
+set +u
+source "$HOME/miniconda3/etc/profile.d/conda.sh"
+conda activate hist-feast
+set -u
+
+export PYTHONUNBUFFERED=1
+
+TRAIN_ROOT="hest_data_splits/healthy_mouse_brain/train"
+VAL_ROOT="hest_data_splits/healthy_mouse_brain/val"
+TEST_ROOT="hest_data_splits/healthy_mouse_brain/test"
+OUT_DIR="outputs/mouse_brain_60ep_r650_sym_s4"
+TEST_OUT_DIR="outputs/test_mouse_brain_60ep_r650_sym_s4"
+RADIUS=650
+ADJACENCY="symmetric"
+LOSS_SCALES=(4)
+
+echo "Job ID: ${SLURM_JOB_ID:-local}"
+echo "Node: $(hostname)"
+echo "Workdir: $(pwd)"
+echo "Python: $(which python)"
+nvidia-smi || true
+
+# 1. 检查数据与基因对齐
+python train_patch.py \
+    --root "${TRAIN_ROOT}" \
+    --val-root "${VAL_ROOT}" \
+    --genes 200 \
+    --gene-method hmhvg \
+    --radius "${RADIUS}" \
+    --adjacency "${ADJACENCY}" \
+    --loss-scales "${LOSS_SCALES[@]}" \
+    --check-data
+
+# 2. 训练 60 轮（radius=650, adjacency=symmetric, loss_scales=4）
+python train_patch.py \
+    --root "${TRAIN_ROOT}" \
+    --val-root "${VAL_ROOT}" \
+    --output-dir "${OUT_DIR}" \
+    --genes 200 \
+    --gene-method hmhvg \
+    --epochs 60 \
+    --lr 1e-4 \
+    --radius "${RADIUS}" \
+    --adjacency "${ADJACENCY}" \
+    --loss-scales "${LOSS_SCALES[@]}" \
+    --uni-batch-size 64 \
+    --device cuda
+
+# 3. 使用 best.pt 在独立测试集上评估（自动复用 checkpoint 中保存的 radius=650 和 adjacency=symmetric）
+python evaluate.py \
+    --root "${TEST_ROOT}" \
+    --checkpoint "${OUT_DIR}/best.pt" \
+    --output-dir "${TEST_OUT_DIR}" \
+    --uni-batch-size 64 \
+    --device cuda
