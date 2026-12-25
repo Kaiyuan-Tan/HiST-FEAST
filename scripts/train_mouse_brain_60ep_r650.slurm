@@ -3,7 +3,7 @@
 #SBATCH --partition=gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=2
 #SBATCH --gres=gpu:1
 #SBATCH --mem=32G
 #SBATCH --time=8:00:00
@@ -15,9 +15,8 @@ set -euo pipefail
 # 进入项目根目录（默认从 ~/Kaiyuan/HiST-FEAST 提交 sbatch）
 cd "${SLURM_SUBMIT_DIR:-$HOME/Kaiyuan/HiST-FEAST}"
 
-# 加载 miniconda 模块并激活 hist-feast 环境（临时关闭 -u 避免激活脚本中未定义变量报错）
+# 直接通过 conda.sh 激活 hist-feast（不调用 module load miniconda，避免非交互 shell 下触发 conda deactivate 死循环）
 set +u
-module load miniconda
 source "$HOME/miniconda3/etc/profile.d/conda.sh"
 conda activate hist-feast
 set -u

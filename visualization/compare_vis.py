@@ -89,7 +89,11 @@ def main(argv=None):
     if missing:
         raise ValueError(f"Model does not predict genes {missing}. Available genes: {gene_names}")
     radius = checkpoint["settings"]["radius"]
-    dataset = HESTDataset(project_path(args.root), gene_names, PILToTensor(), radius=radius)
+    adjacency_mode = checkpoint["settings"]["adjacency"]
+    dataset = HESTDataset(
+        project_path(args.root), gene_names, PILToTensor(),
+        radius=radius, adjacency=adjacency_mode,
+    )
     index = next((i for i, path in enumerate(dataset.path) if path.stem == args.slide), None)
     if index is None:
         raise ValueError(f"Slide {args.slide!r} not found. Available slides: {[p.stem for p in dataset.path]}")
@@ -97,7 +101,8 @@ def main(argv=None):
     (images, adjacency), labels = dataset[index]
     validate_labels(labels)
     device = resolve_device(args.device)
-    print(f"Predicting {args.slide}: patches={len(images)}, device={device}, radius={radius}", flush=True)
+    print(f"Predicting {args.slide}: patches={len(images)}, device={device}, "
+          f"radius={radius}, adjacency={adjacency_mode}", flush=True)
     model = build_model(checkpoint, uni_weights=project_path(args.uni_weights), device=device)
     del checkpoint
     with torch.no_grad():

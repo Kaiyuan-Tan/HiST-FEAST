@@ -4,6 +4,8 @@ import math
 
 import torch
 
+from utils.make_adjacency import ADJACENCY_MODES
+
 
 def save_epoch(output_dir, model, optimizer, epoch, gene_names, settings,
                loss_history, val_loss_history):
@@ -42,8 +44,13 @@ def load_checkpoint(path):
     settings = checkpoint["settings"]
     if not isinstance(settings, dict):
         raise ValueError("Invalid checkpoint settings.")
-    if settings.get("label_transform") != "raw" or settings.get("adjacency") != "unnormalized":
-        raise ValueError("This evaluator requires raw-count labels and unnormalized adjacency.")
+    if settings.get("label_transform") != "raw":
+        raise ValueError("This evaluator requires raw-count labels.")
+    if settings.get("adjacency") not in ADJACENCY_MODES:
+        raise ValueError(
+            f"Unsupported checkpoint adjacency {settings.get('adjacency')!r}; "
+            f"expected one of {ADJACENCY_MODES}."
+        )
     radius = settings.get("radius")
     if not isinstance(radius, (int, float)) or not math.isfinite(radius) or radius <= 0:
         raise ValueError("Checkpoint must contain the training graph radius.")

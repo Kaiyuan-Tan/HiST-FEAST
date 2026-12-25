@@ -19,18 +19,23 @@ from utils.checkpoints import save_epoch
 from utils.data import check_dataset, prepare_datasets, select_gene_names
 from utils.gene_selection_config import GENE_SELECTION_PROTOCOLS
 from utils.load_model import resolve_device
+from utils.make_adjacency import ADJACENCY_MODES, DEFAULT_ADJACENCY
 from utils.paths import ROOT, project_path
-from utils.training import check_gradients, checked_mse_loss, validate_labels
+from utils.training import (
+    check_gradients, checked_mse_loss, checked_multires_mse_loss, validate_labels,
+    validate_loss_config,
+)
 
 
-def train_one_epoch(model, loader, optimizer, device, epoch, epochs):
+def train_one_epoch(model, loader, optimizer, device, epoch, epochs,
+                    *, loss_scales, loss_weights):
     model.train()
     model.uni.eval()
     total_loss = 0.0
     slides = 0
     progress = tqdm(loader, desc=f"Epoch {epoch + 1}/{epochs}")
 
-    for (patches, adjacency), labels in progress:
+    for (patches, adjacency, coords), labels in progress:
         # Send the entire slide through the model in a single forward pass.
         if patches.dtype != torch.uint8:
             raise TypeError("Use PILToTensor(): UNI expects raw uint8 images before /255.")
@@ -41,7 +46,9 @@ def train_one_epoch(model, loader, optimizer, device, epoch, epochs):
         optimizer.zero_grad(set_to_none=True)
 
         predictions = model(patches, adjacency)
-        loss = checked_mse_loss(predictions, labels, phase="Training")
+        loss = checked_multires_mse_loss(
+            predictions, labels, coords, loss_scales, loss_weights, phase="Training",
+        )
         loss.backward()
         check_gradients(model)
         optimizer.step()
@@ -92,10 +99,20 @@ def parse_args(argv=None):
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--radius", type=float, default=550)
+    parser.add_argument("--adjacency", choices=ADJACENCY_MODES, default=DEFAULT_ADJACENCY,
+                        help="Graph adjacency normalization mode (default: symmetric).")
     parser.add_argument("--device", default="auto", help="auto, cpu, cuda, cuda:0, ...")
     parser.add_argument("--check-data", action="store_true",
                         help="Check barcode/gene alignment without loading UNI or training.")
+    parser.add_argument("--loss-scales", nargs="+", type=float, default=[1.0],
+                        help="Training grid widths in spot pitches (1 for individual spots).")
+    parser.add_argument("--loss-weights", nargs="+", type=float, default=None,
+                        help="Unnormalized weights per scale (default: all ones).")
     args = parser.parse_args(argv)
+    try:
+        validate_loss_config(args.loss_scales, args.loss_weights)
+    except ValueError as exc:
+        parser.error(str(exc))
     for key in ("genes", "epochs"):
         if getattr(args, key) <= 0:
             parser.error(f"--{key.replace('_', '-')} must be positive")
@@ -111,7 +128,8 @@ def main(argv=None):
     root = project_path(args.root)
     val_root = project_path(args.val_root) if args.val_root else None
     dataset, val_dataset = prepare_datasets(root, args.genes, args.radius, val_root,
-                                           gene_method=args.gene_method)
+                                           gene_method=args.gene_method, adjacency=args.adjacency,
+                                           return_coords=True)
     gene_names = dataset.gene_names
     print(f"Selected {len(gene_names)} genes: {gene_names}", flush=True)
     if args.check_data:
@@ -133,20 +151,26 @@ def main(argv=None):
     output_dir = project_path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     settings = {**vars(args), "root": str(root), "val_root": str(val_root) if val_root else None,
+                "loss_weights": validate_loss_config(args.loss_scales, args.loss_weights),
+                "loss_aggregation": "Weighted sum of spot-count-weighted MSE of grid means; scale 1 uses spots",
                 "weights_path": str(weights_path),
                 "slides": [path.stem for path in dataset.path],
                 "val_slides": [path.stem for path in val_dataset.path] if val_dataset is not None else [],
-                "gene_names": gene_names, "label_transform": "raw", "adjacency": "unnormalized",
+                "gene_names": gene_names, "label_transform": "raw", "adjacency": args.adjacency,
                 "epoch_loss": "mean of per-slide MSE", "gene_selection": f"{args.gene_method.upper()}; training slides only",
                 "gene_selection_protocol": GENE_SELECTION_PROTOCOLS[args.gene_method],
                 "best_checkpoint_metric": "val_mse" if val_loader is not None else None}
     (output_dir / "settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
     print(f"device={device}, train_slides={len(dataset)}, "
-          f"val_slides={len(val_dataset) if val_dataset is not None else 0}, genes={len(gene_names)}", flush=True)
+          f"val_slides={len(val_dataset) if val_dataset is not None else 0}, genes={len(gene_names)}, "
+          f"radius={args.radius}, adjacency={args.adjacency}", flush=True)
     loss_history = []
     val_loss_history = []
     for epoch in range(args.epochs):
-        epoch_loss = train_one_epoch(model, loader, optimizer, device, epoch, args.epochs)
+        epoch_loss = train_one_epoch(
+            model, loader, optimizer, device, epoch, args.epochs,
+            loss_scales=args.loss_scales, loss_weights=args.loss_weights,
+        )
         loss_history.append(epoch_loss)
         message = f"Epoch [{epoch + 1}/{args.epochs}] Train MSE: {epoch_loss:.6f}"
         if val_loader is not None:

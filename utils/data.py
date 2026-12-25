@@ -10,6 +10,7 @@ import scipy.sparse as sp
 from utils.gene_selection_config import (
     CONTROL_PREFIXES, GENE_SELECTION_PROTOCOL, GENE_SELECTION_PROTOCOLS, HMHVG_EXCLUDED_PREFIXES,
 )
+from utils.make_adjacency import DEFAULT_ADJACENCY
 
 
 def _hmhvg_rank_intersection(mean_order, std_order, count):
@@ -195,18 +196,20 @@ def check_dataset(dataset):
             data.file.close()
 
 
-def prepare_datasets(root, genes, radius, val_root=None, *, gene_method="hmhvg"):
+def prepare_datasets(root, genes, radius, val_root=None, *,
+                     gene_method="hmhvg", adjacency=DEFAULT_ADJACENCY, return_coords=False):
     from torchvision.transforms import PILToTensor
     from dataloader.HESTDataset import HESTDataset
 
     # Target selection uses training slides only. Validation uses the same order.
     gene_names = select_gene_names(root, genes, method=gene_method)
     dataset = HESTDataset(root=root, gene_names=gene_names,
-                          transform=PILToTensor(), radius=radius)
+                          transform=PILToTensor(), radius=radius, adjacency=adjacency,
+                          return_coords=return_coords)
     val_dataset = None
     if val_root is not None:
         val_dataset = HESTDataset(root=val_root, gene_names=gene_names,
-                                  transform=PILToTensor(), radius=radius)
+                                  transform=PILToTensor(), radius=radius, adjacency=adjacency)
         if not len(val_dataset):
             raise ValueError(f"No validation patch files found in {val_root / 'patches'}")
         overlap = {path.stem for path in dataset.path} & {path.stem for path in val_dataset.path}

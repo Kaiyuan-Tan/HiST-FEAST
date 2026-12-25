@@ -10,3 +10,11 @@
 /tests/
 /tmp/
 /output/
+/new_loss.md
+
+
+# Python cache & Slurm logs
+__pycache__/
+*.py[cod]
+*.out
+*.err

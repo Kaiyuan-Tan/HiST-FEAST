@@ -29,7 +29,8 @@ from utils.paths import ROOT, project_path
 def prepare_test_dataset(root, checkpoint):
     settings = checkpoint["settings"]
     dataset = HESTDataset(root=root, gene_names=checkpoint["gene_names"],
-                          transform=PILToTensor(), radius=settings["radius"])
+                          transform=PILToTensor(), radius=settings["radius"],
+                          adjacency=settings["adjacency"])
     if not len(dataset):
         raise ValueError(f"No test patch files found in {root / 'patches'}")
     check_dataset(dataset)
@@ -273,7 +274,8 @@ def main(argv=None):
     if not isinstance(batch_size, int) or batch_size <= 0:
         raise ValueError("Invalid UNI batch size in checkpoint; pass --uni-batch-size.")
     print(f"Checkpoint epoch={checkpoint.get('epoch')}, genes={dataset.num_genes}, "
-          f"test_slides={len(dataset)}, radius={settings['radius']}, uni_batch_size={batch_size}", flush=True)
+          f"test_slides={len(dataset)}, radius={settings['radius']}, "
+          f"adjacency={settings['adjacency']}, uni_batch_size={batch_size}", flush=True)
     if args.check_data:
         print("PASS: test data matches checkpoint genes and metadata.")
         return
@@ -291,7 +293,7 @@ def main(argv=None):
         "checkpoint": str(checkpoint_path), "checkpoint_epoch": epoch, "test_root": str(root),
         "gene_names": dataset.gene_names, "test_slides": [path.stem for path in dataset.path],
         "radius": settings["radius"], "device": str(device), "uni_batch_size": batch_size,
-        "label_transform": "raw", "adjacency": "unnormalized",
+        "label_transform": "raw", "adjacency": settings["adjacency"],
     })
     print("Pooled test metrics:")
     for name, value in summary["spot_metrics"].items():

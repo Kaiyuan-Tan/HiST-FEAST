@@ -373,7 +373,7 @@ E:\workplace\HiST-FEAST\outputs\train
 - 一张切片对应一个训练样本和一次优化器更新，`batch_size=1`、`num_workers=0`。
 - 每次将整张切片的全部 patch、邻接矩阵和标签送到训练设备，直接调用 `model(patches, adjacency)`。
 - 图像通过 `PILToTensor()` 保持 uint8，由 UNI 内部执行图像归一化；没有 patch 分批计算或激活 checkpoint。
-- UNI 冻结，训练 GCN 和 ResNet；邻接矩阵保留未归一化形式及自连接。
+- UNI 冻结，训练 GCN 和 ResNet；邻接矩阵保留自连接，并通过 `--adjacency` 支持 `unnormalized` / `symmetric` / `row`（命令行默认 `symmetric`，设置会写入 checkpoint 并在评估与可视化时自动复用）。
 - 标签使用原始存储计数，损失为 MSE；当前没有 log1p 或总量归一化。
 - `--root` 中的配对切片参与训练；可用 `--val-root` 指定单独的验证集。划分目录使用 `scripts/split_dataset.py`，训练入口不重新划分数据、不自动读取 test。
 - 用 `--gene-method hvg` 选择 HiST 的 HVG 排名，用 `--gene-method hmhvg` 选择 Stem 风格的 HMHVG（默认）。两种模式都用 `--genes G` 指定最终输出数量，并需要 Scanpy。

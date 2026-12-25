@@ -7,15 +7,22 @@ import scipy.sparse as sp
 import torch
 from PIL import Image
 from torch.utils.data import Dataset, DataLoader
-from utils.make_adjacency import make_adjacency
+from utils.make_adjacency import ADJACENCY_MODES, make_adjacency, normalize_adjacency
 
 class HESTDataset(Dataset):
-    def __init__(self, root, gene_names, transform, radius=550):
+    def __init__(self, root, gene_names, transform, radius=550, adjacency="unnormalized",
+                 return_coords=False):
+        if adjacency not in ADJACENCY_MODES:
+            raise ValueError(
+                f"Unsupported adjacency mode {adjacency!r}; expected one of {ADJACENCY_MODES}."
+            )
         root = Path(root)
         self.root = root / "patches"
         self.gt = root / "st"
         self.transform = transform
+        self.return_coords = return_coords
         self.r = radius
+        self.adjacency = adjacency
         self.gene_names = list(gene_names)
         self.num_genes = len(self.gene_names)
         self.path = sorted(self.root.glob("*.h5"))
@@ -43,15 +50,15 @@ class HESTDataset(Dataset):
             label = label.toarray()
         label = torch.as_tensor(label, dtype=torch.float32)
 
-        A = make_adjacency(coords, r=self.r).astype(np.float32).tocoo()
-        # inv_degree = np.asarray(A.sum(axis=1)).ravel() ** -0.5
-        # D_inv = sp.diags(inv_degree)
-        # A = (D_inv @ A @ D_inv).tocoo()
+        A = make_adjacency(coords, r=self.r)
+        A = normalize_adjacency(A, mode=self.adjacency).tocoo()
 
         indices = torch.from_numpy(np.stack([A.row, A.col]).astype(np.int64))
         values = torch.from_numpy(A.data)
         A = torch.sparse_coo_tensor(indices, values, A.shape).coalesce()
 
+        if self.return_coords:
+            return (image, A, torch.as_tensor(coords, dtype=torch.float32)), label
         return ((image, A), label)
 
 
