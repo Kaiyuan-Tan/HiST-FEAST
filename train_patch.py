@@ -94,7 +94,7 @@ def parse_args(argv=None):
                         help="Select targets with Stem HMHVGs (default) or HiST HVGs.")
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--radius", type=float, default=550)
+    parser.add_argument("--radius", type=float, default=130)
     parser.add_argument("--adjacency", choices=ADJACENCY_MODES, default=DEFAULT_ADJACENCY,
                         help="Graph adjacency normalization mode (default: symmetric).")
     parser.add_argument("--uni-batch-size", type=int, default=64,

@@ -10,7 +10,7 @@ from torch.utils.data import Dataset, DataLoader
 from utils.make_adjacency import ADJACENCY_MODES, make_adjacency, normalize_adjacency
 
 class HESTDataset(Dataset):
-    def __init__(self, root, gene_names, transform, radius=550, adjacency="unnormalized",
+    def __init__(self, root, gene_names, transform, radius=130.0, adjacency="unnormalized",
                  return_coords=False):
         if adjacency not in ADJACENCY_MODES:
             raise ValueError(
@@ -37,6 +37,9 @@ class HESTDataset(Dataset):
             barcodes = f[key].asstr()[:].reshape(-1)
             coords = f["coords"][:]
 
+            pixel_size = float(f["img"].attrs.get("pixel_size", np.nan))
+            radius_px = self.r / pixel_size
+
             images = []
             for patch in f["img"]:
                 patch = Image.fromarray(patch).convert("RGB")
@@ -50,7 +53,7 @@ class HESTDataset(Dataset):
             label = label.toarray()
         label = torch.as_tensor(label, dtype=torch.float32)
 
-        A = make_adjacency(coords, r=self.r)
+        A = make_adjacency(coords, r=radius_px)
         A = normalize_adjacency(A, mode=self.adjacency).tocoo()
 
         indices = torch.from_numpy(np.stack([A.row, A.col]).astype(np.int64))
