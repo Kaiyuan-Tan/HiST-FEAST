@@ -14,7 +14,7 @@ import torch
 from tqdm.auto import tqdm
 
 from dataloader.HESTDataset import make_dataloader
-from utils.checkpoints import save_epoch
+from utils.checkpoints import (save_epoch, load_checkpoint)
 from utils.data import prepare_datasets
 from utils.gene_selection_config import GENE_SELECTION_PROTOCOLS
 from utils.features import extract_uni_features
@@ -106,6 +106,8 @@ def parse_args(argv=None):
                         help="Training grid widths in spot pitches (1 for individual spots).")
     parser.add_argument("--loss-weights", nargs="+", type=float, default=None,
                         help="Unnormalized weights per scale (default: all ones).")
+    parser.add_argument("--resume", type=str, default=None,
+                        help="Path to checkpoint for resuming training.")
     args = parser.parse_args(argv)
     try:
         validate_loss_config(args.loss_scales, args.loss_weights)
@@ -163,9 +165,35 @@ def main(argv=None):
     print(f"device={device}, train_slides={len(dataset)}, "
           f"val_slides={len(val_dataset) if val_dataset is not None else 0}, genes={len(gene_names)}, "
           f"radius={args.radius}, adjacency={args.adjacency}, uni_batch_size={args.uni_batch_size}", flush=True)
+    start_epoch = 0
     loss_history = []
     val_loss_history = []
-    for epoch in range(args.epochs):
+
+    if args.resume:
+        checkpoint = load_checkpoint(args.resume)
+
+        if checkpoint["gene_names"] != gene_names:
+            raise ValueError("Gene names or order mismatch.")
+
+        model.gcn.load_state_dict(
+            checkpoint["gcn_state_dict"]
+        )
+        model.resnet.load_state_dict(
+            checkpoint["resnet_state_dict"]
+        )
+
+        optimizer.load_state_dict(
+            checkpoint["optimizer_state_dict"]
+        )
+
+        start_epoch = checkpoint["epoch"]
+        loss_history = checkpoint["loss_history"]
+        val_loss_history = checkpoint["val_loss_history"]
+
+        print(f"Resuming from epoch {start_epoch + 1}")
+
+
+    for epoch in range(start_epoch, args.epochs):
         epoch_loss = train_one_epoch(
             model, loader, optimizer, device, epoch, args.epochs, args.uni_batch_size,
             loss_scales=args.loss_scales, loss_weights=args.loss_weights,

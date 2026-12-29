@@ -53,6 +53,7 @@ python train_patch.py \
 
 # 2. 训练 60 轮（radius=130 μm, adjacency=symmetric, S1 = 1.0, spot-level MSE）
 python train_patch.py \
+    --resume "${OUT_DIR}/last.pt" \
     --root "${TRAIN_ROOT}" \
     --val-root "${VAL_ROOT}" \
     --output-dir "${OUT_DIR}" \
